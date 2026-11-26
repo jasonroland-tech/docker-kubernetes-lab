@@ -41,6 +41,12 @@ The Lakeview patient portal, containerized and taken from a laptop to production
 | Audit | Ava's denied delete found in EKS audit logs | _pending_ |
 | CI | End to end test green on a fresh cluster | _pending_ |
 
+## Engineering standards
+
+- **Every push:** format and validate checks, tests, and a Trivy scan for misconfigurations and committed secrets, published to the repo's Security tab.
+- **Dependabot** opens weekly pull requests to keep GitHub Actions, Terraform providers, packages and base images current.
+- **Changes go through pull requests** with a template (what and why, testing, risk and rollback, security impact) and a CODEOWNERS review.
+
 ## Run it
 
 See [LAB-GUIDE.md](LAB-GUIDE.md). Labs 1 to 4 are free on your Mac; Labs 5 and 6 run on EKS (about $0.60 an hour while up).
