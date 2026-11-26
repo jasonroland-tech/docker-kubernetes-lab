@@ -1,0 +1,44 @@
+# Defaults for the local kind cluster. Override per environment with -f values-<env>.yaml.
+replicaCount: 3
+
+image:
+  repository: portal
+  tag: v1
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  name: portal
+  annotations: {}
+
+config:
+  APP_ENV: kind
+  DB_HOST: postgres
+  DB_NAME: portal
+  DB_USER: portal_admin
+  DB_SSLMODE: disable
+
+# Kubernetes Secret holding key "password". Created by kubectl (kind) or External Secrets (EKS).
+dbSecretName: portal-db
+
+resources:
+  requests: { cpu: 100m, memory: 96Mi }
+  limits: { cpu: 500m, memory: 256Mi }
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 60
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2 # node maintenance can never take more than 1 of 3 pods away
+
+networkPolicy:
+  enabled: true # only portal pods may reach Postgres on 5432
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""

@@ -1,0 +1,20 @@
+# EKS overrides (Lab 5 and 6). The image repository is passed on the command line (--set image.repository=<ECR URL>).
+image:
+  pullPolicy: Always
+
+config:
+  APP_ENV: eks
+  DB_HOST: postgres
+  DB_NAME: portal
+  DB_USER: portal_admin
+  DB_SSLMODE: disable
+
+# An internet facing ALB, created by the AWS Load Balancer Controller from this Ingress.
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip # send traffic straight to pod IPs
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    # alb.ingress.kubernetes.io/inbound-cidrs is set at install time to YOUR IP only

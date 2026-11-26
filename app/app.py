@@ -1,8 +1,9 @@
 """Lakeview patient portal (demo). Small on purpose: the lab is about containers, not the app."""
+import hashlib
 import os
 
 import psycopg
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
@@ -18,6 +19,16 @@ def index():
 @app.get("/health")
 def health():
     return jsonify(status="ok")
+
+
+@app.get("/report")
+def report():
+    """Simulates a CPU heavy report (used to trigger autoscaling in the Kubernetes lab)."""
+    rounds = min(request.args.get("rounds", 20000, type=int), 200000)  # capped so it can't be abused
+    digest = b"lakeview"
+    for _ in range(rounds):
+        digest = hashlib.sha256(digest).digest()
+    return jsonify(report="done", rounds=rounds, checksum=digest.hex()[:12])
 
 
 @app.get("/db")

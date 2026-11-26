@@ -44,3 +44,9 @@ def test_db_connected(client):
     with mock.patch.dict(os.environ, env), mock.patch("app.psycopg.connect", return_value=conn):
         body = client.get("/db").get_json()
     assert body == {"database": "connected", "postgres": "16.4"}
+
+
+def test_report_is_capped(client):
+    body = client.get("/report?rounds=99999999").get_json()
+    assert body["rounds"] == 200000
+    assert len(body["checksum"]) == 12

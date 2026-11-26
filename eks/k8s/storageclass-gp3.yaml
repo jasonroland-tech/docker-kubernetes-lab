@@ -1,0 +1,15 @@
+# EKS doesn't mark any StorageClass as default anymore. This makes encrypted gp3 EBS the default,
+# provisioned by the EBS CSI driver add on.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: ebs.csi.aws.com
+volumeBindingMode: WaitForFirstConsumer # create the disk in the same AZ as the pod
+reclaimPolicy: Delete
+allowVolumeExpansion: true
+parameters:
+  type: gp3
+  encrypted: "true"

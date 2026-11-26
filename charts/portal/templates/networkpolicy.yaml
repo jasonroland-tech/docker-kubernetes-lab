@@ -1,0 +1,22 @@
+{{- if .Values.networkPolicy.enabled }}
+# Postgres accepts connections only from portal pods. Everything else in the cluster is blocked.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-allow-portal-only
+  labels:
+    {{- include "portal.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "portal.selector" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 5432
+{{- end }}

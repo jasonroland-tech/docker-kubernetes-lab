@@ -1,50 +1,71 @@
 name: ci
-# Every push builds the image, starts a real Kubernetes cluster (kind) inside GitHub Actions,
-# deploys Postgres and the portal, and checks the app can reach the database.
+# Every push: unit tests, Helm lint, Terraform validate for the EKS stack, and an end to end deploy
+# of Postgres + the Helm chart into a real Kubernetes cluster (kind) inside GitHub Actions.
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
-  test-and-deploy:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Unit tests
         working-directory: app
         run: pip install -r requirements-dev.txt && pytest -q
+      - uses: azure/setup-helm@v4
+      - name: Helm lint and render
+        run: |
+          helm lint charts/portal
+          helm lint charts/portal -f charts/portal/values-eks.yaml
+          helm template portal charts/portal -f charts/portal/values-eks.yaml --set image.repository=example > /dev/null
+      - uses: hashicorp/setup-terraform@v3
+      - name: Terraform (EKS) format and validate
+        working-directory: eks/terraform
+        run: terraform fmt -check && terraform init -backend=false && terraform validate
 
+  e2e-kind:
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
       - name: Build image
         run: docker build --build-arg APP_VERSION=v1 -t portal:v1 app
-
       - name: Create kind cluster
         uses: helm/kind-action@v1
         with:
           cluster_name: lakeview
           config: kind-config.yaml
-
-      - name: Load image and deploy
+      - uses: azure/setup-helm@v4
+      - name: Deploy Postgres and the portal chart
         run: |
           kind load docker-image portal:v1 --name lakeview
           kubectl apply -f k8s/00-namespace.yaml
           kubectl -n portal create secret generic portal-db --from-literal=password="$(openssl rand -hex 16)"
-          kubectl apply -f k8s/
+          kubectl apply -f k8s/10-postgres.yaml -f k8s/30-rbac-support.yaml
           kubectl -n portal rollout status statefulset/postgres --timeout=180s
-          kubectl -n portal rollout status deployment/portal --timeout=180s
-
+          helm install portal charts/portal -n portal --wait --timeout 5m
       - name: End to end check
         run: |
           kubectl -n portal port-forward service/portal 8080:80 &
           sleep 5
-          curl -sf localhost:8080/ | tee /dev/stderr | grep -q '"version":"v1"'
+          curl -sf localhost:8080/ | grep -q '"version":"v1"'
           for i in $(seq 1 10); do
-            if curl -s localhost:8080/db | grep -q connected; then echo "database connected"; exit 0; fi
+            if curl -s localhost:8080/db | grep -q connected; then echo "database connected"; break; fi
+            [ "$i" = 10 ] && { echo "app could not reach the database"; exit 1; }
             sleep 3
           done
-          echo "app could not reach the database"; kubectl -n portal logs deploy/portal --tail=50; exit 1
-
+      - name: RBAC check (support can view, can't delete or read secrets)
+        run: |
+          can() { kubectl auth can-i "$@" -n portal --as=ci --as-group=lakeview:support || true; }
+          [ "$(can list pods)" = "yes" ]
+          [ "$(can delete pods)" = "no" ]
+          [ "$(can get secrets)" = "no" ]
+          [ "$(can create pods/exec)" = "no" ]
       - name: Show cluster state on failure
         if: failure()
-        run: kubectl -n portal get all,pvc && kubectl -n portal get events --sort-by=.lastTimestamp | tail -30
+        run: kubectl -n portal get all,pvc,hpa,pdb && kubectl -n portal get events --sort-by=.lastTimestamp | tail -30

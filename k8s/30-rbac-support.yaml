@@ -1,0 +1,32 @@
+# Lab 4: least privilege inside the cluster. The support team (an IdP group, like an Okta group)
+# can see what's running and read logs, but can't change anything, open a shell, or read Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: support-viewer
+  namespace: portal
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "services", "events", "configmaps", "persistentvolumeclaims"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets", "statefulsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+  # Deliberately absent: secrets, pods/exec, and any create, update, patch or delete.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: support-viewer
+  namespace: portal
+subjects:
+  - kind: Group
+    name: lakeview:support
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: support-viewer
+  apiGroup: rbac.authorization.k8s.io

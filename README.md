@@ -2,7 +2,7 @@
 
 > **Loom walkthrough:** _link coming soon_
 
-The Lakeview patient portal, containerized and run two ways: with Docker Compose for local development (app plus PostgreSQL in one command), and on a 3 node Kubernetes cluster (kind) with replicas, health probes, a StatefulSet database on a persistent volume, zero downtime rolling updates, rollbacks, and a set of break and fix troubleshooting drills. CI spins up a real cluster on every push and tests the deployment end to end.
+The Lakeview patient portal, containerized and taken from a laptop to production style Amazon EKS. Docker Compose for local development; a kind cluster for Kubernetes fundamentals, troubleshooting drills, Helm, autoscaling, disruption budgets, network policies and RBAC; then a 3 AZ EKS cluster with private nodes, HTTPS on a real domain through an ALB, External Secrets from Secrets Manager, encrypted EBS storage, Pod Identity for every controller, and Okta users mapped into the cluster through Identity Center. CI deploys the Helm chart into a real cluster on every push.
 
 ## What this proves
 
@@ -15,7 +15,14 @@ The Lakeview patient portal, containerized and run two ways: with Docker Compose
 | Reliability | Readiness and liveness probes, resource requests and limits, `maxUnavailable: 0` rolling updates, `rollout undo` |
 | Container security | runAsNonRoot, read only root filesystem, all capabilities dropped, no privilege escalation |
 | Troubleshooting | ImagePullBackOff, Pending (insufficient memory), failed readiness, bad config, StatefulSet recovery ([`docs/troubleshooting.md`](docs)) |
-| CI | GitHub Actions builds, creates a kind cluster, deploys and checks the database connection ([`ci.yml`](.github/workflows/ci.yml)) |
+| Helm | One chart, per environment values for kind and EKS, upgrade and rollback ([`charts/portal`](charts/portal)) |
+| Scaling and resilience | HPA on CPU, PodDisruptionBudget, topology spread across nodes and AZs, node drain without an outage |
+| Network and access control | NetworkPolicy (only the app reaches Postgres); RBAC support role that can't delete, exec or read Secrets |
+| Amazon EKS | 3 AZ private nodes, API restricted to one IP, access entries, KMS encrypted Secrets, audit logs ([`eks/terraform`](eks/terraform)) |
+| Pod Identity | Separate least privilege IAM roles for the load balancer controller, ExternalDNS, External Secrets and EBS CSI |
+| HTTPS and DNS | ACM certificate, ALB with TLS 1.3 policy and HTTP to HTTPS redirect, ExternalDNS records |
+| Identity integration | Okta → Identity Center read only role → EKS access policy scoped to one namespace |
+| CI | Unit tests, Helm lint, Terraform validate, and an end to end Helm deploy plus RBAC checks on a fresh cluster ([`ci.yml`](.github/workflows/ci.yml)) |
 
 ## Results
 
@@ -26,8 +33,14 @@ The Lakeview patient portal, containerized and run two ways: with Docker Compose
 | Self healing | Deleted pod replaced automatically | _pending_ |
 | Rolling update + rollback | v1 → v2 with no downtime, `rollout undo` back to v1 | _pending_ |
 | Drills | 5 failures found and fixed with `kubectl` | _pending_ |
+| Helm + HPA | Scaled 3 → 8 under load and back | _pending_ |
+| Node drain | PDB kept 2+ pods serving | _pending_ |
+| NetworkPolicy | Random pod blocked from Postgres, app still connected | _pending_ |
+| EKS + HTTPS | Valid certificate on `portal-k8s.<domain>`, `/db` connected | _pending_ |
+| Okta read only | Ava can list pods, gets Forbidden on delete and Secrets | _pending_ |
+| Audit | Ava's denied delete found in EKS audit logs | _pending_ |
 | CI | End to end test green on a fresh cluster | _pending_ |
 
 ## Run it
 
-See [LAB-GUIDE.md](LAB-GUIDE.md). Cost: $0, everything runs on your Mac.
+See [LAB-GUIDE.md](LAB-GUIDE.md). Labs 1 to 4 are free on your Mac; Labs 5 and 6 run on EKS (about $0.60 an hour while up).
