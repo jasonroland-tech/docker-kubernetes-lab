@@ -2,7 +2,7 @@
 
 **Scenario:** Lakeview's patient portal ships as a container. Developers run it locally with its database in one command, and the platform team runs it on Kubernetes with 3 replicas, health checks, a database with its own persistent disk, zero downtime updates and one command rollbacks. Then you break it in the ways it breaks in real life and fix it with `kubectl`.
 
-**Six labs.** Labs 1 to 4 run free on your Mac (kind). Labs 5 and 6 run on **Amazon EKS** with a real domain and HTTPS, about $0.60 an hour while up.
+**Six labs.** Labs 1 to 4 run free on your Mac (kind). Labs 5 and 6 run on **Amazon EKS**, about $0.60 an hour while up.
 
 📸 = screenshot for the README.
 
@@ -228,19 +228,18 @@ helm rollback portal 1 -n portal --wait
 
 ## Lab 5: Production style EKS (60 min)
 
-**This is the real thing:** a 3 AZ EKS cluster with private nodes, HTTPS on your own domain, an AWS load balancer, an encrypted EBS backed database, and the database password coming from Secrets Manager. No keys anywhere.
+**This is the real thing:** a 3 AZ EKS cluster with private nodes, an AWS load balancer created from a Kubernetes Ingress, an encrypted EBS backed database, and the database password coming from Secrets Manager. No keys anywhere. (If you ever own a Route 53 domain, set `domain_name` and the same lab adds HTTPS and automatic DNS.)
 
 **Cost while running:** about $0.60 an hour (control plane, 3 t3.large nodes, 3 NAT gateways, a load balancer). Run the teardown at the end.
 
 **Before you start**
 - [ ] [aws-landing-zone](https://github.com/jasonroland-tech/aws-landing-zone) done, `aws sso login --profile lakeview-dev && export AWS_PROFILE=lakeview-dev`, and the state bucket from aws-app-platform exists.
-- [ ] **A domain in Route 53 in the dev account.** Route 53 > Registered domains > Register, something like `lakeview-lab.com` (about $15 a year; registration can take up to an hour, so do it a day early). Route 53 creates the hosted zone for you. Keep it unrelated to your business or employer.
 - [ ] `brew install helm kubectl`, and Docker Desktop running.
 
 **24. Build the cluster.** (About 20 minutes; read [`eks/terraform/`](eks/terraform) while it runs.)
 ```bash
 cd eks/terraform
-cp terraform.tfvars.example terraform.tfvars    # your IP and your domain
+cp terraform.tfvars.example terraform.tfvars    # your IP
 terraform init -backend-config="bucket=lakeview-tfstate-$(aws sts get-caller-identity --query Account --output text)"
 terraform apply
 eval "$(terraform output -raw update_kubeconfig)"
@@ -260,12 +259,10 @@ kubectl get nodes -L topology.kubernetes.io/zone     # 3 nodes, 3 different AZs
 ```bash
 cd ../..
 VPC=$(terraform -chdir=eks/terraform output -raw vpc_id)
-ZONE=$(terraform -chdir=eks/terraform output -raw app_hostname | cut -d. -f2-)
 
 kubectl apply -f eks/k8s/storageclass-gp3.yaml
 
 helm repo add eks https://aws.github.io/eks-charts
-helm repo add external-dns https://kubernetes-sigs.github.io/external-dns/
 helm repo add external-secrets https://charts.external-secrets.io
 helm repo update
 
@@ -273,18 +270,21 @@ helm install aws-load-balancer-controller eks/aws-load-balancer-controller -n ku
   --set clusterName=lakeview-eks --set region=us-east-2 --set vpcId=$VPC \
   --set serviceAccount.name=aws-load-balancer-controller --wait
 
-helm install external-dns external-dns/external-dns -n external-dns --create-namespace \
-  --set provider.name=aws --set "domainFilters={$ZONE}" --set policy=sync \
-  --set txtOwnerId=lakeview-eks --set serviceAccount.name=external-dns --wait
-
 helm install external-secrets external-secrets/external-secrets -n external-secrets --create-namespace --wait
 ```
 | Controller | Job | IAM role (Pod Identity) |
 | --- | --- | --- |
 | AWS Load Balancer Controller | Turns an Ingress into a real ALB | Only load balancer and security group actions |
-| ExternalDNS | Creates the DNS record for the app | Change records in **your lab zone only** |
 | External Secrets | Copies a secret from Secrets Manager into Kubernetes | Read **one** secret |
 | EBS CSI driver (add on) | Creates encrypted EBS disks for databases | AWS's managed EBS policy |
+
+*Only if you set `domain_name`:* also install ExternalDNS so the DNS record is created for you:
+```bash
+helm repo add external-dns https://kubernetes-sigs.github.io/external-dns/
+helm install external-dns external-dns/external-dns -n external-dns --create-namespace \
+  --set provider.name=aws --set "domainFilters={<your domain>}" --set policy=sync \
+  --set txtOwnerId=lakeview-eks --set serviceAccount.name=external-dns --wait
+```
 
 **26. Put the password in Secrets Manager** (Terraform made the empty secret; the value never touches Terraform state):
 ```bash
@@ -307,25 +307,28 @@ kubectl -n portal get externalsecret portal-db       # STATUS SecretSynced
 kubectl apply -f k8s/10-postgres.yaml
 kubectl -n portal get pvc                            # Bound to an encrypted gp3 EBS volume
 
+HOST=$(terraform -chdir=eks/terraform output -raw app_hostname)
+CERT=$(terraform -chdir=eks/terraform output -raw certificate_arn)
 cat > my-eks-values.yaml <<EOV
 image:
   repository: $ECR
 ingress:
-  host: $(terraform -chdir=eks/terraform output -raw app_hostname)
+  host: "$HOST"
   annotations:
-    alb.ingress.kubernetes.io/scheme: internet-facing
-    alb.ingress.kubernetes.io/target-type: ip
-    alb.ingress.kubernetes.io/healthcheck-path: /health
-    alb.ingress.kubernetes.io/certificate-arn: $(terraform -chdir=eks/terraform output -raw certificate_arn)
+    alb.ingress.kubernetes.io/inbound-cidrs: $(curl -s https://checkip.amazonaws.com)/32
+EOV
+if [ -n "$CERT" ]; then cat >> my-eks-values.yaml <<EOV
+    alb.ingress.kubernetes.io/certificate-arn: $CERT
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
     alb.ingress.kubernetes.io/ssl-redirect: "443"
     alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
-    alb.ingress.kubernetes.io/inbound-cidrs: $(curl -s https://checkip.amazonaws.com)/32
 EOV
+fi
 helm install portal charts/portal -n portal -f charts/portal/values-eks.yaml -f my-eks-values.yaml --wait
 kubectl -n portal get ingress -w        # ADDRESS appears in about 2 to 3 minutes
 ```
-**29. Open it.** `https://portal-k8s.<your-domain>/` and `/db`. You'll see a valid certificate (padlock), version v1 and `"database": "connected"`. 📸 the browser with the padlock, the ALB in the EC2 console, and the DNS record in Route 53.
+**29. Open it.** Copy the ADDRESS from `kubectl -n portal get ingress` and open `http://<address>/` and `/db`: version v1 and `"database": "connected"`. Only your IP can reach it (the `inbound-cidrs` annotation). 📸 the browser, and the ALB in the EC2 console that Kubernetes created for you.
+*Interview line on HTTPS:* "In production the Ingress gets an ACM certificate ARN, a TLS 1.3 policy and an HTTP to HTTPS redirect through annotations, and ExternalDNS creates the record. The lab supports it with one variable; I ran it without a domain." 
 
 ## Lab 6: Operate and secure EKS (45 min)
 
@@ -357,16 +360,15 @@ Ava's denied delete shows up with code **403**. 📸
 
 **32. Autoscale for real.** Run the load test from step 19 against the EKS cluster and watch `kubectl -n portal get hpa -w`. 📸
 
-**33. A zero downtime release on EKS.** Build and push `v2`, `helm upgrade ... --set image.tag=v2`, and keep refreshing the HTTPS URL: no errors during the rollout. `helm rollback` if you want to show recovery.
+**33. A zero downtime release on EKS.** Build and push `v2`, `helm upgrade ... --set image.tag=v2`, and keep refreshing the app URL: no errors during the rollout. `helm rollback` if you want to show recovery.
 
 **34. Tear down in the right order.** If you destroy Terraform first, the load balancer and DNS record that the controllers created are orphaned and block the VPC from deleting. Real teams hit this; you won't:
 ```bash
-helm uninstall portal -n portal                # controller deletes the ALB; ExternalDNS deletes the record
+helm uninstall portal -n portal                # the controller deletes the ALB it created
 kubectl delete -f k8s/10-postgres.yaml && kubectl -n portal delete pvc --all   # deletes the EBS volume
 sleep 90
 cd eks/terraform && terraform destroy
 ```
-Keep the domain; the other projects can use it.
 
 ## kind vs. EKS, side by side
 
@@ -375,7 +377,7 @@ Keep the domain; the other projects can use it.
 | `kind load docker-image` | Push to **ECR** (immutable tags, scanned on push) |
 | Secret created with kubectl | **Secrets Manager** synced by **External Secrets** with Pod Identity |
 | Postgres disk on the node | Encrypted **gp3 EBS** volume through the EBS CSI driver (production would usually use RDS) |
-| `port-forward` | **ALB** with HTTPS from **ACM**, DNS created by **ExternalDNS** |
+| `port-forward` | An **ALB** created from the Ingress (HTTPS with ACM and ExternalDNS when a domain is set) |
 | `--as-group=lakeview:support` | Real **Okta / Identity Center** sign in mapped by **EKS access entries** |
 | Your laptop | 3 AZs, private nodes, audit logs, KMS encrypted secrets |
 

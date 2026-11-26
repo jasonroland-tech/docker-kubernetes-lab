@@ -20,8 +20,9 @@ variable "my_ip" {
 }
 
 variable "domain_name" {
-  description = "Route 53 hosted zone you own, e.g. lakeview-lab.com"
+  description = "Optional. A Route 53 hosted zone you own (e.g. lakeview-lab.com) for HTTPS and DNS. Empty = HTTP on the load balancer's own address."
   type        = string
+  default     = ""
 }
 
 variable "app_subdomain" {

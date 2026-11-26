@@ -3,11 +3,14 @@
 data "aws_caller_identity" "current" {}
 
 data "aws_route53_zone" "lab" {
-  name = var.domain_name
+  count = var.domain_name == "" ? 0 : 1
+  name  = var.domain_name
 }
 
 locals {
-  pod_roles = {
+  use_domain = var.domain_name != ""
+
+  all_pod_roles = {
     "ebs-csi" = {
       namespace       = "kube-system"
       service_account = "ebs-csi-controller-sa"
@@ -43,7 +46,7 @@ locals {
           {
             Effect   = "Allow"
             Action   = ["route53:ChangeResourceRecordSets"]
-            Resource = data.aws_route53_zone.lab.arn # only the lab zone
+            Resource = local.use_domain ? data.aws_route53_zone.lab[0].arn : "arn:aws:route53:::hostedzone/none" # only the lab zone
           },
           {
             Effect   = "Allow"
@@ -54,6 +57,9 @@ locals {
       })
     }
   }
+
+  # ExternalDNS only exists when there's a domain to manage.
+  pod_roles = { for k, v in local.all_pod_roles : k => v if local.use_domain || k != "external-dns" }
 }
 
 resource "aws_iam_role" "pod" {

@@ -15,13 +15,9 @@ output "ecr_repository" {
 }
 
 output "certificate_arn" {
-  value = aws_acm_certificate_validation.portal.certificate_arn
+  value = local.use_domain ? aws_acm_certificate_validation.portal[0].certificate_arn : ""
 }
 
 output "app_hostname" {
   value = local.app_hostname
-}
-
-output "hosted_zone_id" {
-  value = data.aws_route53_zone.lab.zone_id
 }

@@ -15,12 +15,13 @@ resource "aws_secretsmanager_secret" "portal_db" {
   recovery_window_in_days = 0 # lab: allow immediate re-create
 }
 
-# ---------- HTTPS certificate for the app hostname, validated through DNS ----------
+# ---------- Optional: HTTPS certificate for the app hostname (only when domain_name is set) ----------
 locals {
-  app_hostname = "${var.app_subdomain}.${var.domain_name}"
+  app_hostname = local.use_domain ? "${var.app_subdomain}.${var.domain_name}" : ""
 }
 
 resource "aws_acm_certificate" "portal" {
+  count             = local.use_domain ? 1 : 0
   domain_name       = local.app_hostname
   validation_method = "DNS"
   lifecycle {
@@ -29,8 +30,8 @@ resource "aws_acm_certificate" "portal" {
 }
 
 resource "aws_route53_record" "cert_validation" {
-  for_each = { for o in aws_acm_certificate.portal.domain_validation_options : o.domain_name => o }
-  zone_id  = data.aws_route53_zone.lab.zone_id
+  for_each = local.use_domain ? { for o in aws_acm_certificate.portal[0].domain_validation_options : o.domain_name => o } : {}
+  zone_id  = data.aws_route53_zone.lab[0].zone_id
   name     = each.value.resource_record_name
   type     = each.value.resource_record_type
   records  = [each.value.resource_record_value]
@@ -38,6 +39,7 @@ resource "aws_route53_record" "cert_validation" {
 }
 
 resource "aws_acm_certificate_validation" "portal" {
-  certificate_arn         = aws_acm_certificate.portal.arn
+  count                   = local.use_domain ? 1 : 0
+  certificate_arn         = aws_acm_certificate.portal[0].arn
   validation_record_fqdns = [for r in aws_route53_record.cert_validation : r.fqdn]
 }

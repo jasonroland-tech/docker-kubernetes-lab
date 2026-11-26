@@ -2,7 +2,7 @@
 
 > **Loom walkthrough:** _link coming soon_
 
-The Lakeview patient portal, containerized and taken from a laptop to production style Amazon EKS. Docker Compose for local development; a kind cluster for Kubernetes fundamentals, troubleshooting drills, Helm, autoscaling, disruption budgets, network policies and RBAC; then a 3 AZ EKS cluster with private nodes, HTTPS on a real domain through an ALB, External Secrets from Secrets Manager, encrypted EBS storage, Pod Identity for every controller, and Okta users mapped into the cluster through Identity Center. CI deploys the Helm chart into a real cluster on every push.
+The Lakeview patient portal, containerized and taken from a laptop to production style Amazon EKS. Docker Compose for local development; a kind cluster for Kubernetes fundamentals, troubleshooting drills, Helm, autoscaling, disruption budgets, network policies and RBAC; then a 3 AZ EKS cluster with private nodes, an ALB created from a Kubernetes Ingress (HTTPS and DNS ready when a domain is set), External Secrets from Secrets Manager, encrypted EBS storage, Pod Identity for every controller, and Okta users mapped into the cluster through Identity Center. CI deploys the Helm chart into a real cluster on every push.
 
 ## What this proves
 
@@ -19,8 +19,8 @@ The Lakeview patient portal, containerized and taken from a laptop to production
 | Scaling and resilience | HPA on CPU, PodDisruptionBudget, topology spread across nodes and AZs, node drain without an outage |
 | Network and access control | NetworkPolicy (only the app reaches Postgres); RBAC support role that can't delete, exec or read Secrets |
 | Amazon EKS | 3 AZ private nodes, API restricted to one IP, access entries, KMS encrypted Secrets, audit logs ([`eks/terraform`](eks/terraform)) |
-| Pod Identity | Separate least privilege IAM roles for the load balancer controller, ExternalDNS, External Secrets and EBS CSI |
-| HTTPS and DNS | ACM certificate, ALB with TLS 1.3 policy and HTTP to HTTPS redirect, ExternalDNS records |
+| Pod Identity | Separate least privilege IAM roles for the load balancer controller, External Secrets, EBS CSI (and ExternalDNS when a domain is used) |
+| Ingress to ALB | AWS Load Balancer Controller builds the ALB, restricted to one IP; optional ACM HTTPS and ExternalDNS through one variable |
 | Identity integration | Okta → Identity Center read only role → EKS access policy scoped to one namespace |
 | CI | Unit tests, Helm lint, Terraform validate, and an end to end Helm deploy plus RBAC checks on a fresh cluster ([`ci.yml`](.github/workflows/ci.yml)) |
 
@@ -36,7 +36,7 @@ The Lakeview patient portal, containerized and taken from a laptop to production
 | Helm + HPA | Scaled 3 → 8 under load and back | _pending_ |
 | Node drain | PDB kept 2+ pods serving | _pending_ |
 | NetworkPolicy | Random pod blocked from Postgres, app still connected | _pending_ |
-| EKS + HTTPS | Valid certificate on `portal-k8s.<domain>`, `/db` connected | _pending_ |
+| EKS | ALB address serves the app, `/db` connected | _pending_ |
 | Okta read only | Ava can list pods, gets Forbidden on delete and Secrets | _pending_ |
 | Audit | Ava's denied delete found in EKS audit logs | _pending_ |
 | CI | End to end test green on a fresh cluster | _pending_ |
