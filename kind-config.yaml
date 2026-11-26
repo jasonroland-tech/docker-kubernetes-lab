@@ -1,0 +1,8 @@
+# A 3 node Kubernetes cluster running as Docker containers on your Mac.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: lakeview
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker

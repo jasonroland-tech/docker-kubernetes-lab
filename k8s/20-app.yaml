@@ -1,0 +1,89 @@
+# The portal: settings in a ConfigMap, the password from the Secret, 3 replicas spread across nodes,
+# health probes, resource limits, and a non root security context.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: portal-config
+  namespace: portal
+data:
+  APP_ENV: kind
+  DB_HOST: postgres
+  DB_NAME: portal
+  DB_USER: portal_admin
+  DB_SSLMODE: disable
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portal
+  namespace: portal
+  labels:
+    app: portal
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: portal
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0 # never drop below 3 healthy pods during an update
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: portal
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: portal
+          image: portal:v1
+          imagePullPolicy: IfNotPresent # use the image loaded into kind, don't pull from the internet
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: portal-config
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: portal-db
+                  key: password
+          readinessProbe: # gets traffic only when this passes
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe: # restarted if this keeps failing
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp # gunicorn needs a writable temp folder
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: portal
+  namespace: portal
+spec:
+  selector:
+    app: portal
+  ports:
+    - port: 80
+      targetPort: 8080
