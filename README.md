@@ -2,6 +2,8 @@
 
 > **Loom walkthrough:** _link coming soon_
 
+**AWS Lab 4 of the Lakeview Health cloud engineering series.**
+
 The Lakeview patient portal, containerized and taken from a laptop to production style Amazon EKS. Docker Compose for local development; a kind cluster for Kubernetes fundamentals, troubleshooting drills, Helm, autoscaling, disruption budgets, network policies and RBAC; then a 3 AZ EKS cluster with private nodes, an ALB created from a Kubernetes Ingress (HTTPS and DNS ready when a domain is set), External Secrets from Secrets Manager, encrypted EBS storage, Pod Identity for every controller, and Okta users mapped into the cluster through Identity Center. CI deploys the Helm chart into a real cluster on every push.
 
 ## What this proves
@@ -44,9 +46,26 @@ The Lakeview patient portal, containerized and taken from a laptop to production
 ## Engineering standards
 
 - **Every push:** format and validate checks, tests, and a Trivy scan for misconfigurations and committed secrets, published to the repo's Security tab.
-- **Dependabot** opens weekly pull requests to keep GitHub Actions, Terraform providers, packages and base images current.
+- **Dependabot** opens grouped monthly pull requests to keep GitHub Actions, Terraform providers, packages and base images current.
 - **Changes go through pull requests** with a template (what and why, testing, risk and rollback, security impact) and a CODEOWNERS review.
 
 ## Run it
 
-See [LAB-GUIDE.md](LAB-GUIDE.md). Labs 1 to 4 are free on your Mac; Labs 5 and 6 run on EKS (about $0.60 an hour while up).
+See [LAB-GUIDE.md](LAB-GUIDE.md). Parts 1 to 4 are free on your Mac; Parts 5 and 6 run on EKS (about $0.60 an hour while up).
+
+---
+
+## Lakeview Health cloud engineering series
+
+| # | Project | Focus |
+| --- | --- | --- |
+| 1 | [aws-landing-zone](https://github.com/jasonroland-tech/aws-landing-zone) | Organizations, SCPs, org CloudTrail, Okta sign in |
+| 2 | [aws-app-platform](https://github.com/jasonroland-tech/aws-app-platform) | VPC, ECS Fargate, ALB with WAF, Multi AZ RDS |
+| 3 | [aws-cicd-oidc](https://github.com/jasonroland-tech/aws-cicd-oidc) | GitHub Actions to ECS with OIDC, no stored keys |
+| 4 | **docker-kubernetes-lab** (this repo) | Docker, Kubernetes, Helm, then EKS |
+| 5 | [aws-ssm-linux-ops](https://github.com/jasonroland-tech/aws-ssm-linux-ops) | Linux and Windows fleet ops with Systems Manager |
+| 6 | [aws-observability-dr](https://github.com/jasonroland-tech/aws-observability-dr) | Alarms, dashboards, backups and restore testing |
+| 7 | [aws-security-automation](https://github.com/jasonroland-tech/aws-security-automation) | GuardDuty, Security Hub, Config, auto remediation |
+| 8 | [aws-cloud-migration](https://github.com/jasonroland-tech/aws-cloud-migration) | Rehost an Azure VM with Application Migration Service |
+
+Identity and access management labs: see the [identity lab series](https://github.com/jasonroland-tech/active-directory-lab#lakeview-health-identity-lab-series).

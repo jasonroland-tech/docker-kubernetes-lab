@@ -2,7 +2,7 @@
 
 **Scenario:** Lakeview's patient portal ships as a container. Developers run it locally with its database in one command, and the platform team runs it on Kubernetes with 3 replicas, health checks, a database with its own persistent disk, zero downtime updates and one command rollbacks. Then you break it in the ways it breaks in real life and fix it with `kubectl`.
 
-**Six labs.** Labs 1 to 4 run free on your Mac (kind). Labs 5 and 6 run on **Amazon EKS**, about $0.60 an hour while up.
+**Six parts.** Parts 1 to 4 run free on your Mac (kind). Parts 5 and 6 run on **Amazon EKS**, about $0.60 an hour while up.
 
 📸 = screenshot for the README.
 
@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | Docker Desktop | `docker version` | docker.com/products/docker-desktop (free for personal use). Open it once so the engine starts |
 | kind 0.24+ | `kind version` | `brew install kind` |
-| Helm (Lab 4+) | `helm version` | `brew install helm` |
+| Helm (Part 4+) | `helm version` | `brew install helm` |
 | kubectl | `kubectl version --client` | `brew install kubectl` |
 
 In Docker Desktop > Settings > Resources, give it at least **4 GB of memory**.
@@ -22,7 +22,7 @@ cd ~/Desktop/"Jason Github Labs"
 git clone https://github.com/jasonroland-tech/docker-kubernetes-lab.git && cd docker-kubernetes-lab
 ```
 
-## Lab 1: Docker (40 min)
+## Part 1: Docker (40 min)
 
 **1. Build an image.**
 ```bash
@@ -66,7 +66,7 @@ docker compose up -d             # same data comes back
 docker compose down -v           # -v deletes the volume too
 ```
 
-## Lab 2: Kubernetes basics (40 min)
+## Part 2: Kubernetes basics (40 min)
 
 **6. Create a 3 node cluster.**
 ```bash
@@ -119,7 +119,7 @@ kubectl -n portal scale deploy/portal --replicas=3
 ```
 *Why it matters:* the Deployment says "3 replicas," and Kubernetes keeps making reality match. Same idea as Terraform and drift, but continuous.
 
-## Lab 3: Day 2 operations and troubleshooting (45 min)
+## Part 3: Day 2 operations and troubleshooting (45 min)
 
 **12. Zero downtime update.**
 ```bash
@@ -150,7 +150,7 @@ kubectl -n portal rollout undo deploy/portal     # back to v1 in seconds
 
 The rollout never takes the site down in the first, third and fourth drills: old pods keep serving because new ones never pass readiness. That's the readiness probe plus `maxUnavailable: 0` doing their job. 📸 one drill's `describe` Events.
 
-**15. Keep the cluster if you're going on to Lab 4.** Otherwise clean up:
+**15. Keep the cluster if you're going on to Part 4.** Otherwise clean up:
 ```bash
 kind delete cluster --name lakeview
 docker compose down -v
@@ -158,7 +158,7 @@ docker compose down -v
 
 **16. Push.** `git add . && git commit -m "Docker and Kubernetes labs done" && git push`. The CI workflow builds the image, creates a real kind cluster in GitHub Actions, deploys everything and checks `/db` says connected. 📸 the green run.
 
-## Lab 4: How teams actually run it (45 min, still free)
+## Part 4: How teams actually run it (45 min, still free)
 
 Real teams don't `kubectl apply` loose files. They package apps with **Helm**, let Kubernetes **scale on load**, protect apps during **node maintenance**, restrict **network traffic between pods**, and give people **least privilege** inside the cluster.
 
@@ -216,7 +216,7 @@ done
 kubectl -n portal get pods --as=ava --as-group=lakeview:support                     # works
 kubectl -n portal delete pod postgres-0 --as=ava --as-group=lakeview:support         # Forbidden
 ```
-`lakeview:support` stands in for an Okta group. On EKS (Lab 6) the same idea is wired to real Identity Center sign in. 📸 the can-i table.
+`lakeview:support` stands in for an Okta group. On EKS (Part 6) the same idea is wired to real Identity Center sign in. 📸 the can-i table.
 
 **23. Upgrade and roll back with Helm.**
 ```bash
@@ -226,7 +226,7 @@ helm history portal -n portal
 helm rollback portal 1 -n portal --wait
 ```
 
-## Lab 5: Production style EKS (60 min)
+## Part 5: Production style EKS (60 min)
 
 **This is the real thing:** a 3 AZ EKS cluster with private nodes, an AWS load balancer created from a Kubernetes Ingress, an encrypted EBS backed database, and the database password coming from Secrets Manager. No keys anywhere. (If you ever own a Route 53 domain, set `domain_name` and the same lab adds HTTPS and automatic DNS.)
 
@@ -330,7 +330,7 @@ kubectl -n portal get ingress -w        # ADDRESS appears in about 2 to 3 minute
 **29. Open it.** Copy the ADDRESS from `kubectl -n portal get ingress` and open `http://<address>/` and `/db`: version v1 and `"database": "connected"`. Only your IP can reach it (the `inbound-cidrs` annotation). 📸 the browser, and the ALB in the EC2 console that Kubernetes created for you.
 *Interview line on HTTPS:* "In production the Ingress gets an ACM certificate ARN, a TLS 1.3 policy and an HTTP to HTTPS redirect through annotations, and ExternalDNS creates the record. The lab supports it with one variable; I ran it without a domain." 
 
-## Lab 6: Operate and secure EKS (45 min)
+## Part 6: Operate and secure EKS (45 min)
 
 **30. Okta users in the cluster.** Find the read only Identity Center role and pass it to Terraform **without its path**:
 ```bash
@@ -372,7 +372,7 @@ cd eks/terraform && terraform destroy
 
 ## kind vs. EKS, side by side
 
-| On your Mac (Labs 1 to 4) | On EKS (Labs 5 and 6) |
+| On your Mac (Parts 1 to 4) | On EKS (Parts 5 and 6) |
 | --- | --- |
 | `kind load docker-image` | Push to **ECR** (immutable tags, scanned on push) |
 | Secret created with kubectl | **Secrets Manager** synced by **External Secrets** with Pod Identity |

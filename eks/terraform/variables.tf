@@ -31,7 +31,7 @@ variable "app_subdomain" {
 }
 
 variable "readonly_role_arn" {
-  description = "Lab 6: the Identity Center Lakeview-Dev-ReadOnly role ARN WITHOUT its path (see LAB-GUIDE). Empty skips it."
+  description = "Part 6: the Identity Center Lakeview-Dev-ReadOnly role ARN WITHOUT its path (see LAB-GUIDE). Empty skips it."
   type        = string
   default     = ""
 }

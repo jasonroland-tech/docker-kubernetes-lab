@@ -1,4 +1,4 @@
-# Lab 6: Okta users get into the cluster through their Identity Center role.
+# Part 6: Okta users get into the cluster through their Identity Center role.
 # The read only group can view workloads in the portal namespace, and nothing else (no Secrets).
 resource "aws_eks_access_entry" "readonly" {
   count         = var.readonly_role_arn == "" ? 0 : 1
