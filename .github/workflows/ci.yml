@@ -23,7 +23,7 @@ jobs:
           helm lint charts/portal
           helm lint charts/portal -f charts/portal/values-eks.yaml
           helm template portal charts/portal -f charts/portal/values-eks.yaml --set image.repository=example > /dev/null
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
       - name: Terraform (EKS) format and validate
         working-directory: eks/terraform
         run: terraform fmt -check && terraform init -backend=false && terraform validate
