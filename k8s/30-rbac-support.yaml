@@ -1,4 +1,4 @@
-# Lab 4: least privilege inside the cluster. The support team (an IdP group, like an Okta group)
+# Part 4: least privilege inside the cluster. The support team (an IdP group, like an Okta group)
 # can see what's running and read logs, but can't change anything, open a shell, or read Secrets.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
