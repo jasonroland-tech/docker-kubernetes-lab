@@ -18,7 +18,7 @@
 In Docker Desktop > Settings > Resources, give it at least **4 GB of memory**.
 
 ```bash
-cd ~/Desktop/"Azure Project"
+cd ~/Desktop/"Jason Github Labs"
 git clone https://github.com/jasonroland-tech/docker-kubernetes-lab.git && cd docker-kubernetes-lab
 ```
 
